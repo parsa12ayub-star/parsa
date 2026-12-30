@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ckb" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ئەسکەندەر پارسا — ڕەخنە و پێشنیار</title>
+  <style>
+    :root {
+      --bg: #3d0814;
+      --bg-deep: #24040b;
+      --card: #4d0d1c;
+      --gold: #f3d59b;
+      --gold-soft: rgba(243, 213, 155, 0.25);
+      --text: #fff8ee;
+      --muted: #e5caa0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+      background: radial-gradient(circle at top, #5d1123, var(--bg) 55%, var(--bg-deep));
+      color: var(--text);
+      padding: 20px;
+    }
+    .wrap { max-width: 720px; margin: 0 auto; }
+    .card {
+      background: rgba(77, 13, 28, 0.9);
+      border: 1px solid var(--gold-soft);
+      border-radius: 20px;
+      padding: 22px;
+      margin-bottom: 16px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
+    }
+    h1, h2 { margin: 0 0 10px; color: var(--gold); }
+    p { color: var(--muted); line-height: 1.7; margin: 0 0 12px; }
+    input, textarea, select {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--gold-soft);
+      background: rgba(20, 3, 7, 0.65);
+      color: var(--text);
+      font-size: 15px;
+      margin-bottom: 10px;
+    }
+    button {
+      padding: 12px 18px;
+      border-radius: 12px;
+      border: none;
+      background: var(--gold);
+      color: #2b050e;
+      font-weight: 700;
+      font-size: 15px;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: transparent;
+      color: var(--gold);
+      border: 1px solid var(--gold-soft);
+    }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .hidden { display: none; }
+    .msg {
+      border: 1px solid var(--gold-soft);
+      border-radius: 14px;
+      padding: 14px;
+      margin-top: 10px;
+      background: rgba(25, 4, 9, 0.55);
+    }
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(243, 213, 155, 0.16);
+      color: var(--gold);
+      font-size: 12px;
+      margin-bottom: 6px;
+    }
+    .err { color: #ffb4b4; font-size: 14px; min-height: 20px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div id="loginBox" class="card">
+      <h1>ئەسکەندەر پارسا</h1>
+      <p>ڕەخنە و پێشنیار — ناوت بنووسە بۆ چوونەژوورەوە.</p>
+      <input id="usernameInput" type="text" placeholder="ناوی یوسەر (بۆ نموونە: Askandarparsa00 یان ناوی خۆت)" autocomplete="username" />
+      <div id="pinWrap" class="hidden">
+        <input id="pinInput" type="password" placeholder="کۆدی ئەدمین (2027)" inputmode="numeric" />
+      </div>
+      <div class="row">
+        <button id="loginBtn" type="button">چوونەژوورەوە</button>
+      </div>
+      <div id="loginErr" class="err"></div>
+    </div>
+
+    <div id="appBox" class="hidden">
+      <div class="card">
+        <div class="row" style="justify-content: space-between;">
+          <div>
+            <div id="roleBadge" class="badge">میوان</div>
+            <h2 id="welcomeTitle">بەخێربێیت</h2>
+          </div>
+          <button id="logoutBtn" class="secondary" type="button">چوونەدەرەوە</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>ناردنی نامە یان پرسیار</h2>
+        <select id="typeInput">
+          <option value="ڕەخنە و پێشنیار">ڕەخنە و پێشنیار</option>
+          <option value="پرسیار">پرسیار</option>
+          <option value="نامەی شەخسی">نامەی شەخسی</option>
+        </select>
+        <textarea id="msgInput" rows="4" placeholder="نامەکەت یان پرسیارەکەت لێرە بنووسە..."></textarea>
+        <button id="sendBtn" type="button">ناردن</button>
+        <div id="sendStatus" class="err" style="color:#f3d59b;"></div>
+      </div>
+
+      <div class="card">
+        <h2>نامە و پرسیارەکان</h2>
+        <div id="listBox"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const ADMIN_USER = "askandarparsa00";
+    const ADMIN_PIN = "2027";
+    const memStore = {};
+
+    function readStore(key) {
+      try { return localStorage.getItem(key); } catch (_) { return memStore[key] || null; }
+    }
+    function writeStore(key, val) {
+      try { localStorage.setItem(key, val); } catch (_) { memStore[key] = val; }
+    }
+
+    const usernameInput = document.getElementById("usernameInput");
+    const pinWrap = document.getElementById("pinWrap");
+    const pinInput = document.getElementById("pinInput");
+    const loginErr = document.getElementById("loginErr");
+    const loginBox = document.getElementById("loginBox");
+    const appBox = document.getElementById("appBox");
+    const listBox = document.getElementById("listBox");
+
+    let currentSession = null;
+
+    function isAdminName(v) {
+      return v.trim().toLowerCase() === ADMIN_USER;
+    }
+
+    usernameInput.addEventListener("input", () => {
+      pinWrap.classList.toggle("hidden", !isAdminName(usernameInput.value));
+      loginErr.textContent = "";
+    });
+
+    function getItems() {
+      try { return JSON.parse(readStore("parsa_items_v1") || "[]"); } catch (_) { return []; }
+    }
+    function saveItems(items) {
+      writeStore("parsa_items_v1", JSON.stringify(items));
+    }
+
+    function renderItems() {
+      const items = getItems();
+      if (!items.length) {
+        listBox.innerHTML = "<p>هێشتا هیچ نامە یان پرسیارێک تۆمار نەکراوە.</p>";
+        return;
+      }
+      listBox.innerHTML = items.map((it, idx) => `
+        <div class="msg">
+          <div class="badge">${it.type} — ${currentSession?.isAdmin ? it.sender : "نەناسراو"}</div>
+          <div>${escapeHtml(it.text)}</div>
+          ${it.reply ? `<div style="margin-top:8px;color:#f3d59b;">وەڵامی ئەسکەندەر پارسا: ${escapeHtml(it.reply)}</div>` : ""}
+          ${currentSession?.isAdmin ? `
+            <div style="margin-top:10px;">
+              <input data-reply="${idx}" type="text" placeholder="وەڵام بنووسە..." value="${escapeAttr(it.reply || "")}" />
+              <button type="button" onclick="saveReply(${idx})">پاشەکەوتی وەڵام</button>
+            </div>
+          ` : ""}
+        </div>
+      `).join("");
+    }
+
+    window.saveReply = function(idx) {
+      const input = document.querySelector(`[data-reply="${idx}"]`);
+      if (!input) return;
+      const items = getItems();
+      items[idx].reply = input.value.trim();
+      saveItems(items);
+      renderItems();
+    };
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+    }
+    function escapeAttr(s) { return escapeHtml(s); }
+
+    document.getElementById("loginBtn").addEventListener("click", () => {
+      const raw = usernameInput.value.trim();
+      if (!raw) {
+        loginErr.textContent = "تکایە ناوی یوسەر بنووسە.";
+        return;
+      }
+      if (isAdminName(raw)) {
+        if (pinInput.value.trim() !== ADMIN_PIN) {
+          pinWrap.classList.remove("hidden");
+          loginErr.textContent = "کۆدی ئەدمین هەڵەیە (2027).";
+          return;
+        }
+        currentSession = { name: "Askandarparsa00", isAdmin: true };
+      } else {
+        currentSession = { name: raw, isAdmin: false };
+      }
+      loginErr.textContent = "";
+      loginBox.classList.add("hidden");
+      appBox.classList.remove("hidden");
+      document.getElementById("roleBadge").textContent = currentSession.isAdmin ? "ئەدمین" : "میوان";
+      document.getElementById("welcomeTitle").textContent = "بەخێربێیت، " + currentSession.name;
+      renderItems();
+    });
+
+    document.getElementById("logoutBtn").addEventListener("click", () => {
+      currentSession = null;
+      pinInput.value = "";
+      appBox.classList.add("hidden");
+      loginBox.classList.remove("hidden");
+    });
+
+    document.getElementById("sendBtn").addEventListener("click", () => {
+      const text = document.getElementById("msgInput").value.trim();
+      const type = document.getElementById("typeInput").value;
+      const status = document.getElementById("sendStatus");
+      if (!text) {
+        status.textContent = "نامەکەت بەتاڵە.";
+        return;
+      }
+      const items = getItems();
+      items.unshift({ sender: currentSession?.name || "میوان", type, text, reply: "" });
+      saveItems(items);
+      document.getElementById("msgInput").value = "";
+      status.textContent = "نێردرا.";
+      renderItems();
+    });
+  </script>
+</body>
+</html>
